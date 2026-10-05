@@ -1,5 +1,5 @@
-"""Read-only: for each attack the Suricata-alert coverage audit marked uncovered, did Zeek see the
-attacker -> target traffic at all? Separates 'sensor blind' from 'no Suricata signature fired'.
+"""Read-only: for each attack the Suricata-alert coverage audit marked uncovered, did Zeek see any
+attacker <-> target connection (either originator)? Separates 'sensor blind' from 'no Suricata alert'.
 Run from ~/soc-ml on sear: python -m ops.v5_zeek_visibility_check (after src.data.v5_coverage wrote results/v5_coverage_current_era.csv)
 """
 import pandas as pd
@@ -22,12 +22,14 @@ for r in unc.itertuples():
     a = att.loc[r.attack_id]
     s = (pd.to_datetime(a.timestamp_start, utc=True) - pd.Timedelta("30s")).isoformat()
     e = (pd.to_datetime(a.timestamp_end, utc=True) + pd.Timedelta("120s")).isoformat()
-    q = {"bool": {"filter": [{"range": {"@timestamp": {"gte": s, "lte": e}}},
-                             {"term": {"id.orig_h": a.source_ip}},
-                             {"term": {"id.resp_h": a.target_ip}}]}}
-    n = c.count(index="zeek-conn*", body={"query": q})["count"]
+    win = {"range": {"@timestamp": {"gte": s, "lte": e}}}
+    fwd = {"bool": {"filter": [win, {"term": {"id.orig_h": a.source_ip}}, {"term": {"id.resp_h": a.target_ip}}]}}
+    rev = {"bool": {"filter": [win, {"term": {"id.orig_h": a.target_ip}}, {"term": {"id.resp_h": a.source_ip}}]}}
+    n_fwd = c.count(index="zeek-conn*", body={"query": fwd})["count"]
+    n_rev = c.count(index="zeek-conn*", body={"query": rev})["count"]
     out.append({"attack_id": r.attack_id, "category": r.category, "subcategory": a.subcategory,
-                "target": a.target_ip, "port": a.target_port, "zeek_conns": n})
+                "target": a.target_ip, "port": a.target_port, "zeek_conns": n_fwd + n_rev,
+                "zeek_fwd": n_fwd, "zeek_rev": n_rev})
 z = pd.DataFrame(out)
 z.to_csv("results/v5_coverage_uncovered_zeek.csv", index=False)
 print("uncovered:", len(z), "| zeek saw traffic:", int((z["zeek_conns"] > 0).sum()),

@@ -30,3 +30,23 @@ def test_rows_from_other_sources_do_not_count_as_covered():
     rep = coverage(ATT, rows).set_index("attack_id")
     assert not rep.loc["A2", "covered"]
     assert rep.loc["A2", "n_rows_any_src"] == 1
+
+
+def test_reverse_direction_rows_count_as_covered():
+    # Response-side signatures, callbacks and exfil raise alerts with src = target, dest = attacker.
+    rows = pd.DataFrame([{"@timestamp": "2026-09-30T14:00:30Z", "src_ip": "10.10.40.10",
+                          "dest_ip": "10.10.20.20"}])
+    rep = coverage(ATT, rows).set_index("attack_id")
+    assert rep.loc["A1", "covered"]
+    assert rep.loc["A1", "n_rows"] == 0 and rep.loc["A1", "n_rows_reverse"] == 1
+
+
+def test_label_pad_column_uses_the_correlator_window():
+    # AttackCorrelator labels inside [start - 5s, end + 30s], attacker -> target only. A row 60 s after
+    # the end is inside the coverage pad (120 s) but can never become a positive.
+    rows = pd.DataFrame([
+        {"@timestamp": "2026-09-30T14:02:00Z", "src_ip": "10.10.20.20", "dest_ip": "10.10.40.10"},
+        {"@timestamp": "2026-09-30T15:01:10Z", "src_ip": "10.10.20.20", "dest_ip": "10.10.40.99"}])
+    rep = coverage(ATT, rows).set_index("attack_id")
+    assert rep.loc["A1", "covered"] and rep.loc["A1", "n_rows_label_pad"] == 0
+    assert rep.loc["A2", "n_rows_label_pad"] == 1

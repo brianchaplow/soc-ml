@@ -17,7 +17,9 @@ START=$(date -u -d "7 days ago" +%F)
 END=$(date -u -d yesterday +%F)
 
 echo "$(date -u +%FT%TZ) start $START..$END"
-if ! out=$(timeout 1800 "$PY" -m src.data.v5_export --start "$START" --end "$END" --out data/raw/v5 2>&1); then
+# --min-rows 1: an empty day means a drifted location filter or a dead shipper, never a quiet day
+# (the lowest real day since 2026-08-22 had 408 Suricata alerts), so it must not write a heartbeat.
+if ! out=$(timeout 1800 "$PY" -m src.data.v5_export --start "$START" --end "$END" --out data/raw/v5 --min-rows 1 2>&1); then
   printf '%s\n' "$out" | grep -v " INFO - " | tail -5
   echo "$(date -u +%FT%TZ) FAILED export (heartbeat not written)"
   exit 1
