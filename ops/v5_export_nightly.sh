@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Nightly top-up of the ML scorer v5 Suricata alert export (SOC plan 2026-10-05-ml-scorer-v5-retrain,
+# Task 2 Step 5). brisket keeps ~45 days of wazuh-alerts; this keeps data/raw/v5 complete past that.
+#
+# Re-exports the last 7 UTC days, not only yesterday: sear sleeps on lid-close, and an idempotent
+# 7-day window fills in any night it missed (each day takes ~1 s). Runs before sear-backup.sh (03:30)
+# so the night's files land in that snapshot.
+# A clean run writes heartbeat `ml-v5-export` on brisket (job-liveness-monitor.sh, SLA 49h); a failed
+# export or an unreachable brisket leaves the heartbeat stale, which is what makes a dead export visible.
+#
+# Cron (sear, America/New_York): 15 3 * * * $HOME/soc-ml/ops/v5_export_nightly.sh >> $HOME/logs/v5-export.log 2>&1
+set -uo pipefail
+cd "$HOME/soc-ml" || exit 1
+PY="$HOME/miniconda3/envs/soc-ml/bin/python"
+BRISKET_TS="${BRISKET_TS:?set BRISKET_TS}"
+START=$(date -u -d "7 days ago" +%F)
+END=$(date -u -d yesterday +%F)
+
+echo "$(date -u +%FT%TZ) start $START..$END"
+if ! out=$(timeout 1800 "$PY" -m src.data.v5_export --start "$START" --end "$END" --out data/raw/v5 2>&1); then
+  printf '%s\n' "$out" | grep -v " INFO - " | tail -5
+  echo "$(date -u +%FT%TZ) FAILED export (heartbeat not written)"
+  exit 1
+fi
+n=$(printf '%s\n' "$out" | grep -c '\.parquet$')
+if [ "$n" -ne 7 ]; then
+  echo "$(date -u +%FT%TZ) FAILED expected 7 day files, got $n (heartbeat not written)"
+  exit 1
+fi
+# Bounded ssh, same options as sear-backup.sh: a silently dead session must not hang cron.
+if ! timeout 60 ssh -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o BatchMode=yes \
+    "${BRISKET_USER:?set BRISKET_USER}@$BRISKET_TS" 'mkdir -p ~/.heartbeats && date +%s > ~/.heartbeats/ml-v5-export'; then
+  echo "$(date -u +%FT%TZ) export OK but heartbeat push to brisket failed"
+  exit 2
+fi
+echo "$(date -u +%FT%TZ) OK $n day file(s), heartbeat written"
