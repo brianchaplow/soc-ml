@@ -24,7 +24,7 @@ if ! out=$(timeout 1800 "$PY" -m src.data.v5_export --start "$START" --end "$END
   echo "$(date -u +%FT%TZ) FAILED export (heartbeat not written)"
   exit 1
 fi
-n=$(printf '%s\n' "$out" | grep -c '\.parquet$')
+n=$(printf '%s\n' "$out" | grep -c $'\\.parquet\t[0-9]')   # export prints "<path>\t<rows>" per day
 if [ "$n" -ne 7 ]; then
   echo "$(date -u +%FT%TZ) FAILED expected 7 day files, got $n (heartbeat not written)"
   exit 1
