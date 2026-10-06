@@ -702,6 +702,7 @@ run_script_attack() {
     local service="$8"
     local notes="$9"
     local attack_id=$(gen_attack_id)
+    validate_scope "$target_ip" || return 2
 
     log_start "$attack_id" "$category" "$subtype" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$notes"
     confirm_attack
@@ -709,14 +710,16 @@ run_script_attack() {
     echo -e "${GREEN}[$(date -u +%Y-%m-%dT%H:%M:%SZ)]${NC} Attack starting..."
 
     local script_path="${SCRIPTS_DIR}/${script_name}"
+    local rc=0
     if [[ -f "$script_path" ]]; then
-        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}" || true
+        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}"; rc=$?
     else
-        echo -e "${RED}Script not found: $script_path${NC}"
+        echo -e "${RED}Script not found: $script_path${NC}"; rc=127
     fi
+    local success=true; [[ "$rc" == 0 ]] || success=false
 
     echo -e "${GREEN}[$(date -u +%Y-%m-%dT%H:%M:%SZ)]${NC} Attack complete"
-    log_complete "$attack_id" "$category" "$subtype" "$technique" "$tool" "$target_ip" "$target_port" "$service" "true" "$notes"
+    log_complete "$attack_id" "$category" "$subtype" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$success" "$notes"
 }
 
 run_msf_attack() {
@@ -728,20 +731,23 @@ run_msf_attack() {
     local technique="$6"
     local notes="$7"
     local attack_id=$(gen_attack_id)
+    validate_scope "$target_ip" || return 2
 
     log_start "$attack_id" "$category" "$subcategory" "$technique" "metasploit" "$target_ip" "$target_port" "msf" "$notes"
     confirm_attack
 
     echo -e "${GREEN}[$(date -u +%Y-%m-%dT%H:%M:%SZ)]${NC} Metasploit attack starting..."
 
+    local rc=0
     if [[ -f "${MSF_DIR}/msf_wrapper.sh" ]]; then
-        bash "${MSF_DIR}/msf_wrapper.sh" "${MSF_DIR}/rc/${rc_name}" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}" || true
+        bash "${MSF_DIR}/msf_wrapper.sh" "${MSF_DIR}/rc/${rc_name}" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}"; rc=$?
     else
-        echo -e "${RED}Metasploit wrapper not found${NC}"
+        echo -e "${RED}Metasploit wrapper not found${NC}"; rc=127
     fi
 
+    local success=true; [[ "$rc" == 0 ]] || success=false
     echo -e "${GREEN}[$(date -u +%Y-%m-%dT%H:%M:%SZ)]${NC} Metasploit attack complete"
-    log_complete "$attack_id" "$category" "$subcategory" "$technique" "metasploit" "$target_ip" "$target_port" "msf" "true" "$notes"
+    log_complete "$attack_id" "$category" "$subcategory" "$technique" "metasploit" "$target_ip" "$target_port" "msf" "$success" "$notes"
 }
 
 ###############################################################################
@@ -759,14 +765,7 @@ run_ad_attack() {
     local notes="$8"
     local attack_id=$(gen_attack_id)
 
-    # VLAN 30 IP validation
-    if [[ ! "$target_ip" =~ ^10\.10\.30\.[0-9]+$ ]]; then
-        echo -e "${RED}╔═══════════════════════════════════════════════════════════════╗${NC}"
-        echo -e "${RED}║  SAFETY ABORT: Target IP '$target_ip' is NOT in VLAN 30      ║${NC}"
-        echo -e "${RED}║  AD attacks are restricted to 10.10.30.0/24 only.            ║${NC}"
-        echo -e "${RED}╚═══════════════════════════════════════════════════════════════╝${NC}"
-        exit 1
-    fi
+    validate_scope "$target_ip" || return 2
 
     log_start "$attack_id" "$category" "$subtype" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$notes"
 
@@ -793,14 +792,16 @@ run_ad_attack() {
     echo -e "${GREEN}[$(date -u +%Y-%m-%dT%H:%M:%SZ)]${NC} AD attack starting..."
 
     local script_path="${SCRIPTS_DIR}/ad_attacks.sh"
+    local rc=0
     if [[ -f "$script_path" ]]; then
-        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}" || true
+        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}"; rc=$?
     else
-        echo -e "${RED}Script not found: $script_path${NC}"
+        echo -e "${RED}Script not found: $script_path${NC}"; rc=127
     fi
+    local success=true; [[ "$rc" == 0 ]] || success=false
 
     echo -e "${GREEN}[$(date -u +%Y-%m-%dT%H:%M:%SZ)]${NC} AD attack complete"
-    log_complete "$attack_id" "$category" "$subtype" "$technique" "$tool" "$target_ip" "$target_port" "$service" "true" "$notes"
+    log_complete "$attack_id" "$category" "$subtype" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$success" "$notes"
 }
 
 ###############################################################################
