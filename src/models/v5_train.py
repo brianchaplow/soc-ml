@@ -76,6 +76,9 @@ def train_and_evaluate(df, allow, out_dir, device="cuda", seed=7):
         metrics["val_benign_per_day_at"] = {str(t): float((pv[va["label"].to_numpy() == 0] >= t).sum() / days)
                                            for t in (0.5, 0.7, 0.9)}
         preds.append(va.assign(score=pv))
+    # xgboost 3.1.3 reads no feature names from a pandas 3.0 DataFrame (the booster would save f0..fN),
+    # so name the booster explicitly; serving builds DMatrix(feature_names=allow) against these.
+    model.get_booster().feature_names = list(allow)
     gain = model.get_booster().get_score(importance_type="gain")
     metrics["top_gain"] = dict(sorted(gain.items(), key=lambda kv: -kv[1])[:10])
     os.makedirs(out_dir, exist_ok=True)

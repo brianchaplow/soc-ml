@@ -33,7 +33,9 @@ def _client():
     transport = SOCOpenSearchClient().client.transport
 
     def call(path, body):
-        return transport.perform_request("POST", path, body=body)
+        path, _, qs = path.partition("?")
+        params = dict(p.split("=", 1) for p in qs.split("&")) if qs else None
+        return transport.perform_request("POST", path, params=params, body=body)
     return call
 
 
@@ -49,30 +51,39 @@ def file_rows(path: str) -> int:
     return pq.ParquetFile(path).metadata.num_rows
 
 
-def export_index_day(call, index, query, sort, to_row, columns, path, raw_path, label) -> str:
-    """Page one daily index with search_after into `path` (parquet of to_row rows) and `raw_path`
-    (gzip JSONL of every hit, streamed per page), enforcing the integrity rules in the module docstring."""
+def export_index_day(call, index, query, sort, to_row, columns, path, raw_path, label, scroll=False) -> str:
+    """Page one daily index into `path` (parquet of to_row rows) and `raw_path` (gzip JSONL of every
+    hit, streamed per page), enforcing the integrity rules in the module docstring.
+    search_after on `sort` by default; scroll=True pages with the scroll API in _doc order instead
+    (needed when no doc_values sort key is unique, e.g. Zeek conn docs sharing ts + uid)."""
     count = call(index + "/_count", {"query": query})
     _check(count, label)
     expected = int(count["count"])
-    rows, after = [], None
-    body = {"size": 5000, "sort": sort, "query": query}
+    rows, after, sid = [], None, None
+    body = {"size": 5000, "sort": ["_doc"] if scroll else sort, "query": query}
     os.makedirs(os.path.dirname(raw_path), exist_ok=True)
     tmps = (raw_path + ".tmp", path + ".tmp")
     try:
         with gzip.open(tmps[0], "wt") as fh:
             while True:
-                if after:
-                    body["search_after"] = after
-                resp = call(index + "/_search", body)
+                if scroll and sid:
+                    resp = call("/_search/scroll", {"scroll": "2m", "scroll_id": sid})
+                elif scroll:
+                    resp = call(index + "/_search?scroll=2m", body)
+                else:
+                    if after:
+                        body["search_after"] = after
+                    resp = call(index + "/_search", body)
                 _check(resp, label)
+                sid = resp.get("_scroll_id", sid)
                 hits = resp["hits"]["hits"]
                 if not hits:
                     break
                 for h in hits:
                     rows.append(to_row(h["_source"]))
                     fh.write(json.dumps({"_id": h["_id"], "_source": h["_source"]}) + "\n")
-                after = hits[-1]["sort"]
+                if not scroll:
+                    after = hits[-1]["sort"]
         if len(rows) < expected:
             raise RuntimeError(f"{label}: fetched {len(rows)} rows but _count reported {expected}")
         if os.path.exists(path):

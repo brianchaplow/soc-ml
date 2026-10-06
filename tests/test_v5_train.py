@@ -27,6 +27,12 @@ def test_train_and_evaluate_reports_pr_auc_and_shuffled_control(tmp_path):
     assert m["test"]["pr_auc"] > 0.9
     assert m["shuffled_control"]["pr_auc"] < 0.5
     assert meta["allow"] == ["dest_port", "bytes_toserver"] and (tmp_path / "model.json").exists()
+    # The booster must carry the allowlist names (serving builds DMatrix(feature_names=allow)).
+    assert set(m["top_gain"]) <= set(meta["allow"])
+    import xgboost as xgb
+    b = xgb.Booster()
+    b.load_model(str(tmp_path / "model.json"))
+    assert b.feature_names == ["dest_port", "bytes_toserver"]
 
 
 def test_predictions_saved_for_gate_analysis(tmp_path):

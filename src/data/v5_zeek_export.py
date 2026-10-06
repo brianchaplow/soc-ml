@@ -2,8 +2,9 @@
 
 Insurance for a later Zeek-join model (v6, plan owner decision R2): brisket keeps ~45 days, and the
 labelled 2026-09 campaigns roll off from ~2026-11-05. Same integrity rules as src/data/v5_export.py
-(count check, shard/timeout check, never shrink, atomic replace). Sort tiebreak is the keyword `uid`
-(doc_values; one conn record per uid), never `_id`.
+(count check, shard/timeout check, never shrink, atomic replace). Pages with the scroll API in _doc
+order: some conn docs share ts + uid (2026-09-23: search_after on them skipped 5 docs and the count
+check refused the day), and sorting on `_id` would load fielddata onto the indexer heap.
 
 Usage: python -m src.data.v5_zeek_export --start 2026-08-22 --end 2026-10-05 --out data/raw/v5_zeek \
            [--min-rows 1] [--skip-unchanged]
@@ -34,8 +35,8 @@ def _paths(day, out_dir):
 
 def export_zeek_day(call, day: str, out_dir: str) -> str:
     path, raw = _paths(day, out_dir)
-    return export_index_day(call, "/" + ZIDX.format(d=day.replace("-", ".")), ALL,
-                            [{"ts": "asc"}, {"uid": "asc"}], zeek_row, ZCOLS, path, raw, f"zeek {day}")
+    return export_index_day(call, "/" + ZIDX.format(d=day.replace("-", ".")), ALL, None, zeek_row, ZCOLS,
+                            path, raw, f"zeek {day}", scroll=True)
 
 
 def run(start, end, out_dir, min_rows=0, skip_unchanged=False, call=None, log=None) -> list:
