@@ -479,6 +479,31 @@ confirm_attack() {
     fi
 }
 
+# Validate a target (host or CIDR) is in authorized scope. Returns 2 on abort.
+validate_scope() {
+    local target="$1"
+    if python3 "${SCRIPT_DIR}/lib/scope.py" "$target"; then
+        return 0
+    fi
+    echo -e "${RED}SAFETY ABORT: ${target} outside authorized scope (VLAN 40, or DC01/WS01 only)${NC}" >&2
+    return 2
+}
+
+# VLAN-appropriate confirmation. Auto-confirmed in campaign mode.
+confirm_for_target() {
+    local target="$1"
+    if [[ "$target" =~ ^10\.10\.30\.(40|41)$ ]]; then
+        if [[ "$AUTO_CONFIRM" == "true" ]]; then
+            echo -e "${GREEN}Auto-confirmed VLAN 30 AD target (campaign mode)${NC}"; return 0
+        fi
+        echo -e "${RED}WARNING: VLAN 30 AD target ${target}. Type CONFIRM-AD to proceed:${NC}"
+        read -r c; [[ "$c" == "CONFIRM-AD" ]] || { echo "Attack cancelled"; exit 0; }
+    else
+        confirm_attack
+    fi
+}
+
+
 ###############################################################################
 # ATTACK EXECUTION FUNCTIONS
 ###############################################################################
@@ -758,6 +783,9 @@ run_ad_attack() {
 ###############################################################################
 # MAIN — Argument Parsing
 ###############################################################################
+
+# Allow tests to source this file for its functions without executing an attack.
+if [[ "${RUN_ATTACK_LIB_ONLY:-0}" == "1" ]]; then return 0 2>/dev/null || true; fi
 
 init_log
 
