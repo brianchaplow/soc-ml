@@ -15,8 +15,8 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ATTACK_LOG="${SCRIPT_DIR}/attack_log.csv"
-RESULTS_BASE="${SCRIPT_DIR}/results"
+ATTACK_LOG="${ATTACK_LOG:-${SCRIPT_DIR}/attack_log.csv}"
+RESULTS_BASE="${RESULTS_BASE:-${SCRIPT_DIR}/results}"
 SCRIPTS_DIR="${SCRIPT_DIR}/scripts"
 WORDLISTS_DIR="${SCRIPT_DIR}/wordlists"
 MSF_DIR="${SCRIPT_DIR}/metasploit"
