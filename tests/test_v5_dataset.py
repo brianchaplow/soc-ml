@@ -46,9 +46,20 @@ def test_reverse_direction_row_labelled_positive():
     assert df["attack_direction"].tolist() == ["reverse"] and df["attack_id"].tolist() == ["T-SCAN"]
 
 
-def test_reverse_row_outside_window_is_benign():
+def test_reverse_row_outside_window_is_not_positive():
     df = build([rows(("2026-09-30T18:00:00Z", "10.10.40.10", "10.10.20.20"))], LOG, SPLITS)
-    assert df["label"].tolist() == [0]
+    assert df["label"].tolist() == [0] and df["split"].tolist() == ["excluded"]
+
+
+def test_vlan40_traffic_outside_logged_windows_is_excluded():
+    # VLAN 40 is the isolated target network: traffic touching it outside a logged window is an
+    # unlogged attack or target noise (08-24/25 had sear -> VLAN 40 HOMELAB hits with nothing logged),
+    # so it is neither class. sear's own internet traffic stays benign.
+    df = build([rows(("2026-09-30T18:00:00Z", "10.10.20.20", "10.10.40.10"),
+                     ("2026-09-30T18:00:01Z", "10.10.40.20", "10.10.20.20"),
+                     ("2026-09-30T18:00:02Z", "10.10.20.20", "151.101.1.1"))], LOG, SPLITS)
+    assert df["split"].tolist() == ["excluded", "excluded", "train"]
+    assert df["label"].tolist() == [0, 0, 0]
 
 
 def test_mixed_timestamp_formats_across_eras():

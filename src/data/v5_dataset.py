@@ -14,6 +14,7 @@ import pandas as pd
 from src.data.extract_with_attacks import AttackCorrelator
 
 SEAR = "10.10.20.20"
+VLAN40 = "10.10.40."
 ATTACK_COLS = ["attack_confirmed", "attack_id", "attack_category", "attack_subcategory", "attack_technique",
                "attack_tool", "attack_campaign"]
 
@@ -53,6 +54,10 @@ def build(frames, attack_log, splits):
     df.loc[take, "attack_direction"] = "reverse"
     df["label"] = df["attack_confirmed"].astype(bool).astype(int)
     df["split"] = [_split_for(t, splits) for t in df["@timestamp"]]
+    # VLAN 40 is the isolated target network: unlabelled rows touching it are unlogged attacks or target
+    # noise (2026-08-24/25: sear -> VLAN 40 HOMELAB hits, nothing in the log), never known-benign.
+    v40 = (df["src_ip"].astype(str).str.startswith(VLAN40) | df["dest_ip"].astype(str).str.startswith(VLAN40))
+    df.loc[v40 & (df["label"] == 0), "split"] = "excluded"
     att = pd.read_csv(attack_log)
     for a in att[att["subcategory"] == "decoy"].itertuples():
         s = pd.to_datetime(a.timestamp_start, utc=True) - pd.Timedelta("30s")
