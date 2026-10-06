@@ -36,10 +36,12 @@ after=$(wc -l < "$ATTACK_LOG")
 run_framework_attack lateral ad T1021 unit 10.10.30.40 445 smb "n" 30 -- /bin/true
 "$PY" -c 'import csv,sys;assert next(csv.reader([sys.argv[1]]))[8]=="10.10.30.40"' "$(tail -n1 "$ATTACK_LOG")" && echo "PASS vlan30 row" || { echo "FAIL vlan30 row"; fail=1; }
 
-# RF4: comma + embedded quote in notes -> row still parses to 13 fields
+# RF4: comma + embedded quote in notes -> 13 fields AND the notes value round-trips (escaping works)
 run_framework_attack recon notes T1046 unit 10.10.40.21 445 smb 'a,b "c" | Campaign: x' 30 -- /bin/true
-nf=$("$PY" -c 'import csv,sys;print(len(next(csv.reader([sys.argv[1]]))))' "$(tail -n1 "$ATTACK_LOG")")
-[[ "$nf" == 13 ]] && echo "PASS comma/quote notes" || { echo "FAIL comma/quote notes fields=$nf"; fail=1; }
+"$PY" -c 'import csv,sys
+r=next(csv.reader([sys.argv[1]]))
+assert len(r)==13, "fields=%d"%len(r)
+assert r[12]=="a,b \"c\" | Campaign: x", "notes=%r"%r[12]' "$(tail -n1 "$ATTACK_LOG")" && echo "PASS comma/quote notes" || { echo "FAIL comma/quote notes"; fail=1; }
 
 # RF5: concurrent appends -> exactly 2 well-formed rows, none corrupt
 base=$(wc -l < "$ATTACK_LOG")

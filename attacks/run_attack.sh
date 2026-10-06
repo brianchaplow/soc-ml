@@ -516,8 +516,8 @@ run_framework_attack() {
     log_start "$attack_id" "$category" "$subcategory" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$notes"
     confirm_for_target "$target_ip"
     local started; started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    timeout "$timeout_s" "$@" > >(tee "$rdir/output.log") 2>&1
-    local rc=${PIPESTATUS[0]}
+    local rc=0
+    timeout "$timeout_s" "$@" > >(tee "$rdir/output.log") 2>&1 || rc=$?
     local success=false; [[ "$rc" == 0 ]] && success=true
     local timed_out=false; [[ "$rc" == 124 ]] && timed_out=true
     log_complete "$attack_id" "$category" "$subcategory" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$success" "$notes"
@@ -714,7 +714,7 @@ run_script_attack() {
     local script_path="${SCRIPTS_DIR}/${script_name}"
     local rc=0
     if [[ -f "$script_path" ]]; then
-        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}"; rc=$?
+        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}" || rc=$?
     else
         echo -e "${RED}Script not found: $script_path${NC}"; rc=127
     fi
@@ -742,7 +742,7 @@ run_msf_attack() {
 
     local rc=0
     if [[ -f "${MSF_DIR}/msf_wrapper.sh" ]]; then
-        bash "${MSF_DIR}/msf_wrapper.sh" "${MSF_DIR}/rc/${rc_name}" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}"; rc=$?
+        bash "${MSF_DIR}/msf_wrapper.sh" "${MSF_DIR}/rc/${rc_name}" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}" || rc=$?
     else
         echo -e "${RED}Metasploit wrapper not found${NC}"; rc=127
     fi
@@ -796,7 +796,7 @@ run_ad_attack() {
     local script_path="${SCRIPTS_DIR}/ad_attacks.sh"
     local rc=0
     if [[ -f "$script_path" ]]; then
-        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}"; rc=$?
+        bash "$script_path" "$subtype" "$target_ip" "$target_port" "${RESULTS_BASE}/${attack_id}" || rc=$?
     else
         echo -e "${RED}Script not found: $script_path${NC}"; rc=127
     fi
