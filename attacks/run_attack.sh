@@ -443,8 +443,8 @@ log_complete() {
     
     TIMESTAMP_END=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     
-    # Append to CSV
-    echo "$attack_id,$TIMESTAMP_START,$TIMESTAMP_END,$category,$subcategory,$technique,$tool,$SOURCE_IP,$target_ip,$target_port,$service,$success,\"$notes\"" >> "$ATTACK_LOG"
+    # Append to CSV (flock-serialized; notes CSV-escaped for embedded quotes)
+    ( flock 9; echo "$attack_id,$TIMESTAMP_START,$TIMESTAMP_END,$category,$subcategory,$technique,$tool,$SOURCE_IP,$target_ip,$target_port,$service,$success,\"${notes//\"/\"\"}\"" >> "$ATTACK_LOG" ) 9>>"$ATTACK_LOG"
     
     # Create results directory
     RESULTS_DIR="${RESULTS_BASE}/${attack_id}"
@@ -502,6 +502,29 @@ confirm_for_target() {
         confirm_attack
     fi
 }
+
+run_framework_attack() {
+    local category="$1" subcategory="$2" technique="$3" tool="$4"
+    local target_ip="$5" target_port="$6" service="$7" notes="$8" timeout_s="$9"
+    shift 9
+    [[ "${1:-}" == "--" ]] && shift
+    validate_scope "$target_ip" || return 2
+    local attack_id; attack_id=$(gen_attack_id)
+    local rdir="${RESULTS_BASE}/${attack_id}"; mkdir -p "$rdir"
+    log_start "$attack_id" "$category" "$subcategory" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$notes"
+    confirm_for_target "$target_ip"
+    local started; started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    timeout "$timeout_s" "$@" > >(tee "$rdir/output.log") 2>&1
+    local rc=${PIPESTATUS[0]}
+    local success=false; [[ "$rc" == 0 ]] && success=true
+    local timed_out=false; [[ "$rc" == 124 ]] && timed_out=true
+    log_complete "$attack_id" "$category" "$subcategory" "$technique" "$tool" "$target_ip" "$target_port" "$service" "$success" "$notes"
+    cat > "$rdir/meta.json" <<EOF
+{"attack_id":"$attack_id","tool":"$tool","category":"$category","subcategory":"$subcategory","technique_id":"$technique","target_ip":"$target_ip","target_port":"$target_port","exit_code":$rc,"timed_out":$timed_out,"campaign_id":"${CAMPAIGN_ID}","started_at":"$started","ended_at":"$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
+EOF
+    return "$rc"
+}
+
 
 
 ###############################################################################
