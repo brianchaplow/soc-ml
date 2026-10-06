@@ -44,40 +44,56 @@ def _check(resp, day):
         raise RuntimeError(f"{day}: shard failure {resp['_shards']}")
 
 
-def export_day(call, day: str, out_dir: str) -> str:
-    index = "/" + IDX.format(d=day.replace("-", "."))
-    count = call(index + "/_count", {"query": QUERY})
-    _check(count, day)
+def file_rows(path: str) -> int:
+    import pyarrow.parquet as pq
+    return pq.ParquetFile(path).metadata.num_rows
+
+
+def export_index_day(call, index, query, sort, to_row, columns, path, raw_path, label) -> str:
+    """Page one daily index with search_after into `path` (parquet of to_row rows) and `raw_path`
+    (gzip JSONL of every hit, streamed per page), enforcing the integrity rules in the module docstring."""
+    count = call(index + "/_count", {"query": query})
+    _check(count, label)
     expected = int(count["count"])
-    rows, raw, after = [], [], None
-    body = {"size": 5000, "sort": [{"timestamp": "asc"}, {"id": "asc"}], "query": QUERY}
-    while True:
-        if after:
-            body["search_after"] = after
-        resp = call(index + "/_search", body)
-        _check(resp, day)
-        hits = resp["hits"]["hits"]
-        if not hits:
-            break
-        rows.extend(flatten(h["_source"]) for h in hits)
-        raw.extend({"_id": h["_id"], "_source": h["_source"]} for h in hits)
-        after = hits[-1]["sort"]
-    if len(rows) < expected:
-        raise RuntimeError(f"{day}: fetched {len(rows)} rows but _count reported {expected}")
-    path = os.path.join(out_dir, f"alerts_{day}.parquet")
-    if os.path.exists(path):
-        have = len(pd.read_parquet(path, columns=["@timestamp"]))
-        if len(rows) < have:
-            raise RuntimeError(f"{day}: refusing to shrink {path} from {have} to {len(rows)} rows")
-    raw_path = os.path.join(out_dir, "raw", f"alerts_{day}.jsonl.gz")
+    rows, after = [], None
+    body = {"size": 5000, "sort": sort, "query": query}
     os.makedirs(os.path.dirname(raw_path), exist_ok=True)
-    with gzip.open(raw_path + ".tmp", "wt") as fh:
-        for r in raw:
-            fh.write(json.dumps(r) + "\n")
-    pd.DataFrame(rows, columns=COLUMNS).to_parquet(path + ".tmp", index=False)
-    os.replace(raw_path + ".tmp", raw_path)
-    os.replace(path + ".tmp", path)
+    tmps = (raw_path + ".tmp", path + ".tmp")
+    try:
+        with gzip.open(tmps[0], "wt") as fh:
+            while True:
+                if after:
+                    body["search_after"] = after
+                resp = call(index + "/_search", body)
+                _check(resp, label)
+                hits = resp["hits"]["hits"]
+                if not hits:
+                    break
+                for h in hits:
+                    rows.append(to_row(h["_source"]))
+                    fh.write(json.dumps({"_id": h["_id"], "_source": h["_source"]}) + "\n")
+                after = hits[-1]["sort"]
+        if len(rows) < expected:
+            raise RuntimeError(f"{label}: fetched {len(rows)} rows but _count reported {expected}")
+        if os.path.exists(path):
+            have = file_rows(path)
+            if len(rows) < have:
+                raise RuntimeError(f"{label}: refusing to shrink {path} from {have} to {len(rows)} rows")
+        pd.DataFrame(rows, columns=columns).to_parquet(tmps[1], index=False)
+        os.replace(tmps[0], raw_path)
+        os.replace(tmps[1], path)
+    finally:
+        for t in tmps:
+            if os.path.exists(t):
+                os.remove(t)
     return path
+
+
+def export_day(call, day: str, out_dir: str) -> str:
+    return export_index_day(call, "/" + IDX.format(d=day.replace("-", ".")), QUERY,
+                            [{"timestamp": "asc"}, {"id": "asc"}], flatten, COLUMNS,
+                            os.path.join(out_dir, f"alerts_{day}.parquet"),
+                            os.path.join(out_dir, "raw", f"alerts_{day}.jsonl.gz"), day)
 
 
 def run(start: str, end: str, out_dir: str, min_rows: int = 0, call=None) -> list:
@@ -88,7 +104,7 @@ def run(start: str, end: str, out_dir: str, min_rows: int = 0, call=None) -> lis
     out = []
     for d in pd.date_range(start, end, freq="D"):
         p = export_day(call, d.strftime("%Y-%m-%d"), out_dir)
-        out.append((p, len(pd.read_parquet(p, columns=["@timestamp"]))))
+        out.append((p, file_rows(p)))
     low = [f"{os.path.basename(p)[7:17]}={n}" for p, n in out if n < min_rows]
     if low:
         raise SystemExit(f"days below --min-rows {min_rows}: {', '.join(low)}")

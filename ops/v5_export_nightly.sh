@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Nightly top-up of the ML scorer v5 Suricata alert export (SOC plan 2026-10-05-ml-scorer-v5-retrain,
-# Task 2 Step 5). brisket keeps ~45 days of wazuh-alerts; this keeps data/raw/v5 complete past that.
+# Task 2 Step 5) and the Zeek conn export. brisket keeps ~45 days of wazuh-alerts and zeek-conn; this
+# keeps data/raw/v5 and data/raw/v5_zeek complete past that.
 #
 # Re-exports the last 7 UTC days, not only yesterday: sear sleeps on lid-close, and an idempotent
 # 7-day window fills in any night it missed (each day takes ~1 s). Runs before sear-backup.sh (03:30)
@@ -29,6 +30,20 @@ if [ "$n" -ne 7 ]; then
   echo "$(date -u +%FT%TZ) FAILED expected 7 day files, got $n (heartbeat not written)"
   exit 1
 fi
+# Zeek conn (src.data.v5_zeek_export, added 2026-10-05): insurance for a later Zeek-join model.
+# --skip-unchanged re-pages a day only when its index count moved (normally just yesterday, ~1 min).
+if ! zout=$(timeout 3600 "$PY" -m src.data.v5_zeek_export --start "$START" --end "$END" --out data/raw/v5_zeek \
+    --min-rows 1 --skip-unchanged 2>&1); then
+  printf '%s\n' "$zout" | grep -v " INFO - " | tail -5
+  echo "$(date -u +%FT%TZ) FAILED zeek export (heartbeat not written)"
+  exit 1
+fi
+zn=$(printf '%s\n' "$zout" | grep -c $'\\.parquet\t[0-9]')
+if [ "$zn" -ne 7 ]; then
+  echo "$(date -u +%FT%TZ) FAILED expected 7 zeek day files, got $zn (heartbeat not written)"
+  exit 1
+fi
+echo "$(date -u +%FT%TZ) zeek: $(printf '%s\n' "$zout" | grep -c $'\texported$') exported, $(printf '%s\n' "$zout" | grep -c $'\tskipped$') unchanged"
 # Bounded ssh, same options as sear-backup.sh: a silently dead session must not hang cron.
 if ! timeout 60 ssh -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o BatchMode=yes \
     "${BRISKET_USER:?set BRISKET_USER}@$BRISKET_TS" 'mkdir -p ~/.heartbeats && date +%s > ~/.heartbeats/ml-v5-export'; then
