@@ -1,0 +1,90 @@
+{
+  "v2_0127": {
+    "source": "data/raw/alerts_d587a5e1.parquet",
+    "rows": 100000,
+    "renamed": {},
+    "dropped": [
+      "vlan",
+      "label_binary",
+      "label_attack_type"
+    ]
+  },
+  "v2_0204": {
+    "source": "data/raw/alerts_47c7fb0e.parquet",
+    "rows": 500000,
+    "renamed": {},
+    "dropped": [
+      "vlan",
+      "zeek_uid",
+      "zeek_resp_pkts",
+      "zeek_resp_ip_bytes",
+      "zeek_orig_bytes",
+      "zeek_local_orig",
+      "zeek_orig_ip_bytes",
+      "zeek_orig_pkts",
+      "zeek_missed_bytes",
+      "zeek_history",
+      "zeek_duration",
+      "zeek_local_resp",
+      "zeek_resp_bytes",
+      "zeek_conn_state",
+      "zeek_service",
+      "label_binary",
+      "label_attack_type"
+    ]
+  },
+  "v2_0205": {
+    "source": "data/raw/alerts_77ef5c45.parquet",
+    "rows": 100000,
+    "renamed": {},
+    "dropped": [
+      "vlan",
+      "zeek_uid",
+      "zeek_resp_pkts",
+      "zeek_resp_ip_bytes",
+      "zeek_orig_bytes",
+      "zeek_local_orig",
+      "zeek_orig_ip_bytes",
+      "zeek_orig_pkts",
+      "zeek_missed_bytes",
+      "zeek_history",
+      "zeek_duration",
+      "zeek_local_resp",
+      "zeek_resp_bytes",
+      "zeek_conn_state",
+      "zeek_service",
+      "label_binary",
+      "label_attack_type"
+    ]
+  },
+  "v3_0211": {
+    "source": "data/raw/alerts_cb0e87f6.parquet",
+    "rows": 782902,
+    "renamed": {},
+    "dropped": [
+      "vlan",
+      "zeek_resp_pkts",
+      "zeek_resp_ip_bytes",
+      "zeek_orig_bytes",
+      "zeek_local_orig",
+      "zeek_orig_ip_bytes",
+      "zeek_orig_pkts",
+      "zeek_history",
+      "zeek_missed_bytes",
+      "zeek_local_resp",
+      "zeek_duration",
+      "zeek_uid",
+      "zeek_resp_bytes",
+      "zeek_service",
+      "zeek_conn_state",
+      "label_binary",
+      "label_attack_type"
+    ]
+  },
+  "current": {
+    "source": "data/raw/v5/raw/alerts_*.jsonl.gz",
+    "rows": 150781,
+    "renamed": {},
+    "dropped": []
+  }
+}

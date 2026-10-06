@@ -28,7 +28,9 @@ def _int(v):
 
 def flatten(alert: dict) -> dict:
     data = alert.get("data") or {}
-    row = {"@timestamp": str(alert.get("@timestamp") or alert.get("timestamp") or "")}
+    # Suricata's own event time first: Wazuh's timestamp is manager ingest time (5-15 s later on
+    # 2026-09-30). Time is a labelling key only, never a model feature.
+    row = {"@timestamp": str(data.get("timestamp") or alert.get("@timestamp") or alert.get("timestamp") or "")}
     for k in NUMERIC:
         row[k] = _int(_get(data, k))
     for k in TEXT:

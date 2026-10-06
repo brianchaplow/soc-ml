@@ -1,0 +1,7 @@
+# ML scorer v5 temporal splits (SOC plan 2026-10-05-ml-scorer-v5-retrain, Task 4 Step 3). Never random.
+# Data on hand (before the R1 campaign runs):
+train: ["2026-01-27", "2026-02-13"]
+val:   ["2026-08-22", "2026-09-20"]   # current sensors, few attacks: calibration + benign FPR only
+test:  ["2026-09-21", "2026-10-31"]   # includes the 2026-09-30 blitz (189 attacks)
+# R1 = yes (approved 2026-10-05): after Task 10, train adds campaign days 1-8, val = days 9-10,
+# test = days 11-16 + the 2026-09-30 blitz.

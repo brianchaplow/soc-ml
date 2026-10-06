@@ -25,3 +25,11 @@ def test_flatten_missing_flow_defaults_to_zero_not_nan():
 
 def test_flatten_has_no_vlan_key():
     assert "vlan" not in flatten(WAZUH)
+
+
+def test_flatten_prefers_suricata_event_time():
+    # Wazuh's timestamp is manager ingest time (5-15 s late on 2026-09-30); labels need the sensor's time.
+    a = dict(WAZUH, timestamp="2026-09-30T14:02:20.000+0000")
+    a["data"] = dict(WAZUH["data"], timestamp="2026-09-30T10:02:11.123456-0400")
+    assert flatten(a)["@timestamp"] == "2026-09-30T10:02:11.123456-0400"
+    assert flatten(WAZUH)["@timestamp"].startswith("2026-09-30T14:02:11")  # no data.timestamp: fall back
