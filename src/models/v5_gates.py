@@ -5,9 +5,14 @@ Reads the model dir's predictions.parquet + metadata.json, picks the operating t
 split (lowest score keeping benign alerts at or under the cap per day), writes "threshold" and "gates"
 back into metadata.json, and writes results/v5_run_<ts>.md.
 
-The R5 gates are reported exactly as approved, plus "pr_auc_above_prevalence": on a blitz-dominated
-test era (prevalence ~0.7) "PR-AUC >= 0.60" alone is met by a constant score.
+R5 gates as revised by Brian 2026-10-06 (the approved "PR-AUC >= 0.60" and "shuffled PR-AUC <= 1.5 x
+prevalence" could not fail on the blitz-dominated test era, prevalence ~0.71):
+  - PR-AUC lift over prevalence, (PR-AUC - prevalence) / (1 - prevalence), >= 0.50
+  - recall >= 0.50 of test attack rows at the val threshold (<= 20 benign alerts/day on val)
+  - test-era benign alerts/day at that threshold <= 20
+Raw PR-AUC and the shuffled-label control are kept as reported info.
 """
+LIFT_MIN = 0.50
 import argparse
 import json
 import os
@@ -47,15 +52,21 @@ def evaluate_gates(pred, metrics, max_benign_per_day=20):
     pr = (metrics.get("test") or {}).get("pr_auc")
     prev = metrics.get("prevalence_test")
     shuf = (metrics.get("shuffled_control") or {}).get("pr_auc")
-    gates = {"pr_auc_ge_0.60": pr is not None and pr >= 0.60,
-             "pr_auc_above_prevalence": pr is not None and prev is not None and pr > prev,
-             "shuffled_le_1.5x_prevalence": shuf is not None and prev is not None and shuf <= 1.5 * prev,
-             "recall_ge_0.50_at_le_20_benign_day": r_rows is not None and r_rows >= 0.50}
+
+    def lift(x):
+        return None if x is None or prev is None or prev >= 1 else (x - prev) / (1 - prev)
+
+    test_benign_day = float((test.loc[test["label"] == 0, "score"] >= t).sum()
+                            / max(1, test["@timestamp"].dt.normalize().nunique()))
+    gates = {"pr_auc_lift_ge_0.50": lift(pr) is not None and lift(pr) >= LIFT_MIN,
+             "recall_ge_0.50_at_le_20_benign_day": r_rows is not None and r_rows >= 0.50,
+             "test_benign_le_20_day": test_benign_day <= max_benign_per_day}
     return {"threshold": t, "max_benign_per_day": max_benign_per_day,
             "val_benign_per_day_at_threshold": float((val.loc[val["label"] == 0, "score"] >= t).sum() / days),
-            "test_benign_per_day_at_threshold": float(
-                (test.loc[test["label"] == 0, "score"] >= t).sum() / max(1, test["@timestamp"].dt.normalize().nunique())),
-            "recall_rows": r_rows, "recall_attacks": r_att, "per_category": per_cat, "gates": gates}
+            "test_benign_per_day_at_threshold": test_benign_day,
+            "recall_rows": r_rows, "recall_attacks": r_att, "per_category": per_cat, "gates": gates,
+            "info": {"pr_auc": pr, "prevalence": prev, "pr_auc_lift": lift(pr), "shuffled_pr_auc": shuf,
+                     "shuffled_lift": lift(shuf)}}
 
 
 def report(model_dir, max_benign_per_day=20):
@@ -69,14 +80,14 @@ def report(model_dir, max_benign_per_day=20):
     m = meta["metrics"]
     lines = [f"# v5 run {os.path.basename(model_dir)}", "",
              f"device {m['device']} | rows {m.get('rows')} | git {meta.get('git')}", "",
-             "| Gate | Value | Pass |", "|---|---|---|",
-             f"| test PR-AUC >= 0.60 | {m['test']['pr_auc']:.4f} | {g['gates']['pr_auc_ge_0.60']} |",
-             f"| test PR-AUC above prevalence ({m['prevalence_test']:.3f}) | lift {m['test'].get('pr_auc_lift')} | "
-             f"{g['gates']['pr_auc_above_prevalence']} |",
-             f"| shuffled-label PR-AUC <= 1.5 x prevalence | {m['shuffled_control']['pr_auc']:.4f} | "
-             f"{g['gates']['shuffled_le_1.5x_prevalence']} |",
-             f"| recall >= 0.50 at <= {max_benign_per_day} benign/day (val) | rows {g['recall_rows']:.3f}, "
-             f"attacks {g['recall_attacks']:.3f} | {g['gates']['recall_ge_0.50_at_le_20_benign_day']} |", "",
+             "| Gate (R5 as revised 2026-10-06) | Value | Pass |", "|---|---|---|",
+             f"| PR-AUC lift over prevalence >= {LIFT_MIN} | {g['info']['pr_auc_lift']:.3f} (PR-AUC "
+             f"{g['info']['pr_auc']:.4f}, prevalence {g['info']['prevalence']:.3f}) | {g['gates']['pr_auc_lift_ge_0.50']} |",
+             f"| recall >= 0.50 at <= {max_benign_per_day:g} benign/day (val) | rows {g['recall_rows']:.3f}, "
+             f"attacks {g['recall_attacks']:.3f} | {g['gates']['recall_ge_0.50_at_le_20_benign_day']} |",
+             f"| test-era benign/day at that threshold <= {max_benign_per_day:g} | "
+             f"{g['test_benign_per_day_at_threshold']:.1f} | {g['gates']['test_benign_le_20_day']} |", "",
+             f"info: shuffled-label PR-AUC {g['info']['shuffled_pr_auc']:.4f} (lift {g['info']['shuffled_lift']:.3f})", "",
              f"threshold {g['threshold']:.4f}: val benign/day {g['val_benign_per_day_at_threshold']:.1f}, "
              f"test benign/day {g['test_benign_per_day_at_threshold']:.1f}", "",
              "| Category | Rows | Attacks | Recall rows | Recall attacks |", "|---|---|---|---|---|"]
