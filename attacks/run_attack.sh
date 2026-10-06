@@ -81,6 +81,8 @@ print_help() {
     echo "Example:"
     echo "  ./run_attack.sh web_sqli_union \"Testing DVWA with low security\""
     echo "  ./run_attack.sh --yes --campaign-id CAMP-001 recon_syn \"Automated\""
+    echo ""
+    echo "  See attacks/FRAMEWORKS.md to add a new attack framework"
 }
 
 list_attacks() {
