@@ -1,0 +1,115 @@
+# ML scorer v5 feature contract (SOC plan 2026-10-05-ml-scorer-v5-retrain, Task 5, owner decision R2 =
+# Suricata-alert-only). A feature is allowed only if it is computable from ONE flattened Wazuh alert at
+# serving time and does not encode who is talking. Every attack comes from one host (sear), so any
+# identity-bearing feature is a label leak. tests/test_v5_contract.py enforces this file.
+allow:
+  - dest_port
+  - bytes_toserver
+  - bytes_toclient
+  - pkts_toserver
+  - pkts_toclient
+  - bytes_total
+  - pkts_total
+  - bytes_ratio
+  - pkts_ratio
+  - bytes_bidirectional
+  - avg_pkt_size_toserver
+  - avg_pkt_size_toclient
+  - avg_pkt_size_total
+  - is_privileged_src_port      # response direction (a server port as source), not the client's OS
+  - is_privileged_dest_port
+  - is_high_port_dest
+  - dest_is_web                 # dest_is_*: PORT categories from config/features.yaml, not addresses
+  - dest_is_ssh
+  - dest_is_dns
+  - dest_is_mail
+  - dest_is_database
+  - dest_is_smb
+  - dest_is_rdp
+  - dest_is_snmp
+  - dest_is_ftp
+  - dest_is_rmi
+  - dest_is_tomcat
+  - dest_is_winrm
+  - dest_is_proxmox
+  - dest_is_opensearch
+  - is_uncommon_dest_port
+  - bytes_total_log
+  - bytes_toserver_log
+  - bytes_toclient_log
+  - pkts_total_log
+  - is_small_flow
+  - is_large_flow
+  - proto_encoded
+  - proto_is_tcp
+  - proto_is_udp
+  - proto_is_icmp
+  - direction_encoded
+  - is_smb_traffic
+  - is_dns_traffic
+  - is_rdp_traffic
+  - is_snmp_traffic
+  - is_ftp_traffic
+deny:
+  # attacker OS fingerprint: Kali's ephemeral range differs from Windows clients'
+  - src_port
+  - is_ephemeral_src_port
+  # identity: VLAN membership
+  - vlan
+  - vlan_10
+  - vlan_20
+  - vlan_30
+  - vlan_40
+  - vlan_50
+  # identity: derived from IP addresses (sear -> VLAN 40 is always internal -> internal)
+  - is_internal_src
+  - is_internal_dest
+  - is_private_src
+  - is_private_dest
+  - is_internal_traffic
+  - is_inbound
+  - is_outbound
+  - is_localhost
+  - is_multicast
+  # time: the attack log is time-structured (campaign schedules), so these leak the label
+  - hour_of_day
+  - day_of_week
+  - is_weekend
+  - is_business_hours
+  - is_night
+  # batch-dependent: a 5-minute window cannot be computed from one alert at serving time
+  - connections_to_same_dest_5min
+  - unique_dest_ports_5min
+  - unique_dest_ips_5min
+  # R2: no Zeek join in v5 (always defaults at serving)
+  - zeek_duration
+  - zeek_duration_log
+  - zeek_has_match
+  - zeek_state_S0
+  - zeek_state_S1
+  - zeek_state_SF
+  - zeek_state_REJ
+  - zeek_state_RSTO
+  - zeek_state_RSTR
+  - zeek_state_SH
+  - zeek_state_OTH
+  - zeek_state_is_normal
+  - zeek_state_is_scan
+  - zeek_state_is_rejected
+  - zeek_history_len
+  - zeek_history_has_data
+  - zeek_history_has_reset
+  - zeek_history_has_fin
+  - zeek_history_is_partial
+  - zeek_service_is_http
+  - zeek_service_is_ssl
+  - zeek_service_is_ssh
+  - zeek_service_is_dns
+  - zeek_service_is_ftp
+  - zeek_service_is_smtp
+  - zeek_service_known
+  - zeek_port_service_mismatch
+  - zeek_overhead_ratio_orig
+  - zeek_overhead_ratio_resp
+  - zeek_missed_bytes
+  - zeek_has_missed_bytes
