@@ -4,12 +4,45 @@
 # Bridge between campaign runner and msfconsole resource files
 #
 # Usage: ./msf_wrapper.sh <rc_file> <target_ip> <target_port> <results_dir>
+#        ./msf_wrapper.sh --render <rc_file>   # print rendered rc, no msfconsole
 #
-# Substitutes TARGET_IP, TARGET_PORT, LHOST in .rc files, runs msfconsole,
-# captures output, and parses results.
+# Substitutes TARGET_IP, TARGET_PORT, LHOST, RESULTS_DIR (sed) and the stager
+# one-liner %%STAGE_CMD%% (literal python replace; may contain sed metachars),
+# runs msfconsole, captures output, and parses results.
 ###############################################################################
 
 set -euo pipefail
+
+# Literal substitution of %%STAGE_CMD%%: reads STAGE_CMD from the environment and
+# replaces the token byte-for-byte (python str.replace, NOT sed, so a stager
+# one-liner containing & | \ " ' or a newline survives intact). $1 = rc path.
+render_rc() {
+  TEMPLATE="$1" "${PYTHON:-python3}" - <<'PY'
+import os, sys
+t = open(os.environ["TEMPLATE"]).read()
+t = t.replace("%%STAGE_CMD%%", os.environ.get("STAGE_CMD", ""))
+sys.stdout.write(t)
+PY
+}
+
+# --render <rc>: emit the fully-substituted rc to stdout and exit (tests + tooling).
+# Does not require target ip/port and never starts msfconsole.
+if [[ "${1:-}" == "--render" ]]; then
+    RC_FILE="${2:?Usage: msf_wrapper.sh --render <rc_file>}"
+    TARGET_IP="${TARGET_IP:-}"
+    TARGET_PORT="${TARGET_PORT:-}"
+    LHOST="${LHOST:-10.10.20.20}"
+    RESULTS_DIR="${RESULTS_DIR:-.}"
+    _render_tmp="$(mktemp /tmp/msf_render_XXXXXX.rc)"
+    sed -e "s|%%TARGET_IP%%|${TARGET_IP}|g" \
+        -e "s|%%TARGET_PORT%%|${TARGET_PORT}|g" \
+        -e "s|%%LHOST%%|${LHOST}|g" \
+        -e "s|%%RESULTS_DIR%%|${RESULTS_DIR}|g" \
+        "$RC_FILE" > "$_render_tmp"
+    render_rc "$_render_tmp"
+    rm -f "$_render_tmp"
+    exit 0
+fi
 
 RC_FILE="${1:?Usage: msf_wrapper.sh <rc_file> <target_ip> <target_port> <results_dir>}"
 TARGET_IP="${2:?Target IP required}"
@@ -53,20 +86,25 @@ fi
 ###############################################################################
 
 TEMP_RC=$(mktemp /tmp/msf_XXXXXX.rc)
+SED_RC=$(mktemp /tmp/msf_sed_XXXXXX.rc)
 
-# Substitute variables in RC file
+# Substitute IP/port/lhost/results (sed): these values carry no sed metacharacters.
 sed -e "s|%%TARGET_IP%%|${TARGET_IP}|g" \
     -e "s|%%TARGET_PORT%%|${TARGET_PORT}|g" \
     -e "s|%%LHOST%%|${LHOST}|g" \
     -e "s|%%RESULTS_DIR%%|${RESULTS_DIR}|g" \
-    "$RC_FILE" > "$TEMP_RC"
+    "$RC_FILE" > "$SED_RC"
+
+# Substitute the stager one-liner last, literally (it may contain sed metachars).
+render_rc "$SED_RC" > "$TEMP_RC"
+rm -f "$SED_RC"
 
 # Append exit command to ensure msfconsole exits
 echo "" >> "$TEMP_RC"
 echo "exit" >> "$TEMP_RC"
 
-echo "[*] Prepared RC file:"
-cat "$TEMP_RC" | head -20
+# NOTE: the rendered rc is intentionally NOT printed (it may embed the stager command).
+echo "[*] Prepared RC file (rendered; contents suppressed)"
 
 ###############################################################################
 # Execute
