@@ -68,3 +68,15 @@ def test_mixed_timestamp_formats_across_eras():
     b["@timestamp"] = pd.to_datetime(b["@timestamp"], utc=True)
     df = build([a, b], LOG, SPLITS)
     assert df["label"].tolist() == [1, 0]
+
+
+def test_scanner_rows_excluded():
+    # The ACAS/Nessus scanner (10.10.30.30, VM 105) sweeps the fleet with benign but attack-shaped
+    # traffic (Log4Shell DNS canaries, port sweeps). It is never in attack_log, so without an explicit
+    # rule it would label benign and poison the benign class. Both directions are neither class;
+    # sear's own internet traffic in the same window stays benign.
+    df = build([rows(("2026-09-30T18:00:00Z", "10.10.30.30", "10.10.30.40"),
+                     ("2026-09-30T18:00:01Z", "10.10.30.41", "10.10.30.30"),
+                     ("2026-09-30T18:00:02Z", "10.10.20.20", "151.101.1.1"))], LOG, SPLITS)
+    assert df["split"].tolist() == ["excluded", "excluded", "train"]
+    assert df["label"].tolist() == [0, 0, 0]

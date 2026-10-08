@@ -15,6 +15,7 @@ from src.data.extract_with_attacks import AttackCorrelator
 
 SEAR = "10.10.20.20"
 VLAN40 = "10.10.40."
+SCANNER = "10.10.30.30"  # ACAS/Nessus scanner (VM 105): benign scan traffic, never in attack_log
 ATTACK_COLS = ["attack_confirmed", "attack_id", "attack_category", "attack_subcategory", "attack_technique",
                "attack_tool", "attack_campaign"]
 
@@ -58,6 +59,12 @@ def build(frames, attack_log, splits):
     # noise (2026-08-24/25: sear -> VLAN 40 HOMELAB hits, nothing in the log), never known-benign.
     v40 = (df["src_ip"].astype(str).str.startswith(VLAN40) | df["dest_ip"].astype(str).str.startswith(VLAN40))
     df.loc[v40 & (df["label"] == 0), "split"] = "excluded"
+    # The ACAS/Nessus scanner (10.10.30.30) sweeps the fleet with attack-shaped but benign traffic
+    # (Log4Shell DNS canaries, port sweeps). It is never in attack_log, so it would otherwise label
+    # benign and poison the benign class. Drop every row touching it from both classes.
+    scan = (df["src_ip"].astype(str) == SCANNER) | (df["dest_ip"].astype(str) == SCANNER)
+    df.loc[scan, "split"] = "excluded"
+    df.loc[scan, "label"] = 0
     att = pd.read_csv(attack_log)
     for a in att[att["subcategory"] == "decoy"].itertuples():
         s = pd.to_datetime(a.timestamp_start, utc=True) - pd.Timedelta("30s")
