@@ -1,8 +1,11 @@
+import subprocess
+import sys
 from types import SimpleNamespace
 
 from attacks.sliver.sliver_c2 import implant_name
 from attacks.sliver.sliver_c2 import build_stager_cmd
 from attacks.sliver.sliver_c2 import pick_beacon
+from attacks.sliver.sliver_c2 import redact
 
 
 def test_implant_name_is_deterministic_and_safe():
@@ -48,3 +51,20 @@ def test_pick_beacon_rejects_stale_same_name():
 
 def test_pick_beacon_no_match_returns_none():
     assert pick_beacon([_b("other", 100.0)], "slv_x", 50.0) is None
+
+
+def test_redact_drops_non_allowlisted():
+    d = {"implant_name": "x", "stager_url": "http://a", "cert": "SECRET", "pem": "-----BEGIN"}
+    out = redact(d)
+    assert out == {"implant_name": "x", "stager_url": "http://a"}
+
+
+def test_prep_fails_clean_on_dead_grpc(tmp_path):
+    # point at a dead endpoint; prep must exit non-zero and print no secret
+    r = subprocess.run([sys.executable, "attacks/sliver/sliver_c2.py", "prep",
+                        "--transport", "http", "--os", "linux", "--name", "slv_x",
+                        "--run-id", "r", "--target-ip", "10.10.40.20"],
+                       capture_output=True, text=True,
+                       env={"SLIVER_CFG": "/nonexistent.cfg", "PATH": "/usr/bin:/bin"})
+    assert r.returncode != 0
+    assert "BEGIN" not in r.stdout and "cert" not in r.stdout.lower()
