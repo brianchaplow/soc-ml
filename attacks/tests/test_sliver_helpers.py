@@ -6,6 +6,7 @@ from attacks.sliver.sliver_c2 import implant_name
 from attacks.sliver.sliver_c2 import build_stager_cmd
 from attacks.sliver.sliver_c2 import pick_beacon
 from attacks.sliver.sliver_c2 import redact
+from attacks.sliver.sliver_c2 import confirm_logic
 
 
 def test_implant_name_is_deterministic_and_safe():
@@ -68,3 +69,13 @@ def test_prep_fails_clean_on_dead_grpc(tmp_path):
                        env={"SLIVER_CFG": "/nonexistent.cfg", "PATH": "/usr/bin:/bin"})
     assert r.returncode != 0
     assert "BEGIN" not in r.stdout and "cert" not in r.stdout.lower()
+
+
+def test_confirm_logic_requires_this_runs_beacon():
+    this = SimpleNamespace(name="slv_http_linux_10_10_40_20_r2", first_contact=100.0, id="B1")
+    stale = SimpleNamespace(name="slv_http_linux_10_10_40_20_r2", first_contact=1.0, id="OLD")
+    # only the stale one present -> not checked in
+    assert confirm_logic([stale], "slv_http_linux_10_10_40_20_r2", run_start=50.0)["checked_in"] is False
+    # this run's beacon present -> checked in, correct id
+    out = confirm_logic([stale, this], "slv_http_linux_10_10_40_20_r2", run_start=50.0)
+    assert out["checked_in"] is True and out["id"] == "B1"
