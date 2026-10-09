@@ -38,12 +38,14 @@ the MITRE technique in `technique_id`.
 ## Wiring a case entry
 
 Add one `case` entry per attack type in `run_attack.sh`'s dispatch, each calling `run_framework_attack`. Example
-(Sliver C2 over an HTTP beacon, built in the Sliver sub-project):
+(the shipped Sliver C2 over a distcc exploit chain, see the worked example below):
 
 ```
-sliver_beacon_http)
-    run_framework_attack c2 beacon_http T1071.001 sliver "$WINDOWS_IP" 443 https "$NOTES" 600 -- \
-        "$SCRIPTS_DIR/sliver_c2.sh" beacon_http "$WINDOWS_IP" 443 ;;
+sliver_http_distcc)
+    RUN_ID="$(date +%s)$RANDOM"
+    run_framework_attack c2 http T1071.001 sliver 10.10.40.20 3632 distcc \
+        "transport=http exploit=distcc_exec run_id=$RUN_ID" 600 \
+        -- "$SCRIPTS_DIR/sliver_c2.sh" http distcc_exec 10.10.40.20 3632 linux "$RUN_ID" ;;
 ```
 
 Also add the new attack type to `list_attacks` (the `--list` output) and a one-line description.
@@ -69,3 +71,37 @@ the campaign config's notes for that day.
 `log_complete` wraps `notes` as a quoted CSV field and doubles any embedded double quote, so a note may contain
 commas, pipes, or quotes without corrupting the row. Keep secrets (passwords, tokens, keys, authenticated URLs)
 out of `notes` and out of `meta.json`.
+
+## Worked example: Sliver C2 (Sub-project 1)
+
+Two shipped attack types deliver a real Sliver implant to a VLAN 40 target via a Metasploit exploit, establish a
+C2 beacon, run post-exploitation, and log exactly one row:
+
+- `sliver_http_distcc`: `distcc_exec` on MS3-Linux `10.10.40.20:3632` to a Sliver HTTP beacon (`T1071.001`,
+  service `distcc`).
+- `sliver_mtls_ms17`: `ms17_010_psexec` on MS3-Win `10.10.40.21:445` to a Sliver mTLS beacon (`T1071.004`,
+  service `smb`).
+
+Framework script signature (the per-run id makes each implant name unique, so `confirm` can reject a stale
+beacon from a prior run):
+
+```
+scripts/sliver_c2.sh <transport> <exploit> <target_ip> <target_port> <os> <run_id>
+```
+
+It runs prep (sliver-py generates a per-run-named implant and ensures the C2 listener), starts an
+operator-owned HTTP stager on an OS-assigned port, delivers (the msf exploit runs a fetch-and-exec one-liner
+rendered into `metasploit/rc/<exploit>_sliver.rc` by a literal `%%STAGE_CMD%%` substitution), confirms (polls
+this run's beacon or session, runs post-ex, dwells), then tears down via a trap on EXIT INT TERM that kills the
+owned stager and the msf child. Only `confirm` can succeed the run; the exploit's exit code is ignored.
+
+rc templates (command-payload, one `%%STAGE_CMD%%` each): `metasploit/rc/distcc_exec_sliver.rc`
+(`cmd/unix/generic`) and `metasploit/rc/ms17_010_sliver.rc` (`windows/x64/exec`).
+
+`notes` carries comma-free `k=v` tokens: `transport=<t> exploit=<e> run_id=<id>`.
+
+Secret allowlist: the only fields the driver may emit are `implant_name, implant_id, listener_id, stager_url,
+stager_path` (prep) and `checked_in, id, tasks_ok` (confirm); `redact()` drops everything else. The operator
+config, its cert and key, the implant bytes, and any listener token are never printed or written; the implant
+file is `0600` outside the results dir; and `msf_wrapper.sh` does not echo the rendered rc. See
+`attacks/sliver/server.md` for the server setup and the version pin.
