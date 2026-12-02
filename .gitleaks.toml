@@ -1,0 +1,41 @@
+# gitleaks config for soc-ml
+#
+# Extends the upstream default ruleset with the three custom rules that
+# HomeLab-SOC-v3 uses, so both public repos are held to the same checks,
+# plus a rule for Discord webhook URLs, the one kind of secret this repo has leaked.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tailscale-cgnat-ip"
+description = "Tailscale CGNAT IP literal (100.64.0.0/10); do not commit to public repos"
+regex = '''\b100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.\d+\.\d+\b'''
+tags = ["tailscale", "privacy"]
+
+[[rules]]
+id = "multiline-openssh-private-key"
+description = "Multi-line OpenSSH private key block"
+regex = '''-----BEGIN OPENSSH PRIVATE KEY-----[\s\S]*?-----END OPENSSH PRIVATE KEY-----'''
+tags = ["ssh", "key"]
+
+[[rules]]
+id = "mac-address"
+description = "MAC address literal: host or NIC hardware fingerprint; do not commit to public repos"
+regex = '''\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b'''
+tags = ["network", "privacy"]
+
+[[rules]]
+id = "discord-webhook-url"
+description = "Discord webhook URL with its token"
+regex = '''https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_.-]{20,}'''
+tags = ["discord", "webhook"]
+
+[allowlist]
+description = "Self-reference"
+paths = [
+    '''\.gitleaks\.toml$''',
+    '''\.gitleaksignore$''',
+    '''\.pre-commit-config\.yaml$''',
+    '''\.github/workflows/gitleaks\.yml$''',
+]

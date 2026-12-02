@@ -1,0 +1,5 @@
+# Known findings in history, reviewed 2026-12-02.
+# A Discord webhook URL that no longer exists (it answers 404).
+2a81911629948ab1d669714f6ea5ca3d4288434f:attacks/campaigns/post_campaign_automation.sh:discord-webhook-url:19
+# A dummy JWT that the API attack script falls back to when it cannot log in.
+1f348a92eeda8fdcb5333ae19ecf05c17c33022b:attacks/scripts/api_attacks.sh:generic-api-key:157
