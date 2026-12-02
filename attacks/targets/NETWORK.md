@@ -56,7 +56,7 @@
 | NIC | Device | Role | IP | Link Speed |
 |-----|--------|------|----|------------|
 | igc0 | Trunk parent | VLAN trunk to MokerLink | none (parent only) | 2.5 GbE |
-| igc1 | WAN | Internet (Verizon DHCP) | 108.56.24.254/24 | 2.5 GbE |
+| igc1 | WAN | Internet (Verizon DHCP) | dynamic (DHCP) | 2.5 GbE |
 | igc2 | Unused | no carrier | none | down |
 | igc3 | AsusRouter (opt5) | Secondary router link | 192.168.100.1/24 | 2.5 GbE |
 
