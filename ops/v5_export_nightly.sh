@@ -13,7 +13,10 @@
 set -uo pipefail
 cd "$HOME/soc-ml" || exit 1
 PY="$HOME/miniconda3/envs/soc-ml/bin/python"
-BRISKET_TS="${BRISKET_TS:?set BRISKET_TS}"
+# Host settings stay out of git: copy ops/v5_export.env.example to ops/v5_export.env.local and fill it in.
+[ -f ops/v5_export.env.local ] && . ops/v5_export.env.local
+BRISKET_TS="${BRISKET_TS:?set BRISKET_TS in ops/v5_export.env.local}"
+BRISKET_USER="${BRISKET_USER:?set BRISKET_USER in ops/v5_export.env.local}"
 START=$(date -u -d "7 days ago" +%F)
 END=$(date -u -d yesterday +%F)
 
@@ -46,7 +49,7 @@ fi
 echo "$(date -u +%FT%TZ) zeek: $(printf '%s\n' "$zout" | grep -c $'\texported$') exported, $(printf '%s\n' "$zout" | grep -c $'\tskipped$') unchanged"
 # Bounded ssh, same options as sear-backup.sh: a silently dead session must not hang cron.
 if ! timeout 60 ssh -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o BatchMode=yes \
-    "${BRISKET_USER:?set BRISKET_USER}@$BRISKET_TS" 'mkdir -p ~/.heartbeats && date +%s > ~/.heartbeats/ml-v5-export'; then
+    "$BRISKET_USER@$BRISKET_TS" 'mkdir -p ~/.heartbeats && date +%s > ~/.heartbeats/ml-v5-export'; then
   echo "$(date -u +%FT%TZ) export OK but heartbeat push to brisket failed"
   exit 2
 fi
