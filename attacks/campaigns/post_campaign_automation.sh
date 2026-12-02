@@ -15,8 +15,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 LOG_FILE="$PROJECT_DIR/attacks/campaigns/automation_$(date +%Y%m%d_%H%M%S).log"
 
-# Discord webhook
-DISCORD_WEBHOOK="https://discord.com/api/webhooks/1450877041598795989/8rqAWCAOv718eA4kbRuHkBsUVmcjxXQCugeOAo7go53YC9Shl489HTQuGv7cwPN-IGxc"
+# Discord webhook: set DISCORD_WEBHOOK in the environment. Left empty, no notification is sent.
+DISCORD_WEBHOOK="${DISCORD_WEBHOOK:-}"
 
 # Campaign timing
 CAMPAIGN_START="2026-02-02T12:26:39Z"
@@ -39,6 +39,7 @@ discord_notify() {
     local title="$1"
     local message="$2"
     local color="${3:-3447003}"  # Default blue, use 3066993 for green, 15158332 for red
+    [ -n "$DISCORD_WEBHOOK" ] || return 0
 
     curl -s -H "Content-Type: application/json" \
         -X POST "$DISCORD_WEBHOOK" \
